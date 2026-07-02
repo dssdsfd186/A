@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>回転寿司 厨房モニター (接続番号入力版)</title>
+    <style>
+        body { margin: 0; padding: 20px; font-family: Arial, sans-serif; background-color: #2c3e50; color: #fff; }
+        header { background-color: #34495e; padding: 15px; border-radius: 8px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; }
+        h1 { margin: 0; font-size: 22px; color: #f1c40f; }
+        .main-layout { display: flex; gap: 20px; }
+        .left-panel { flex: 3; }
+        .right-panel { flex: 2; background-color: #34495e; padding: 20px; border-radius: 8px; height: fit-content; }
+        .order-container { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 15px; }
+        .ticket { background-color: #fff; color: #333; border-radius: 6px; padding: 12px; border-top: 8px solid #e74c3c; box-shadow: 0 4px 6px rgba(0,0,0,0.2); position: relative;}
+        .ticket.call-ticket { border-top-color: #f1c40f; background-color: #fffdf0; }
+        .ticket-header { border-bottom: 2px dashed #ccc; padding-bottom: 5px; margin-bottom: 8px; display: flex; justify-content: space-between; font-weight: bold; }
+        .item-row { margin-bottom: 4px; display: flex; justify-content: space-between; border-bottom: 1px dashed #eee; }
+        .btn-complete { background-color: #2ecc71; color: white; border:none; padding: 6px; width:100%; border-radius:4px; font-weight:bold; cursor:pointer; margin-top:10px;}
+        .no-orders { grid-column: 1 / -1; text-align: center; font-size: 18px; color: #bdc3c7; padding-top: 40px; }
+        
+        /* キーパッド */
+        .input-display { background: #fff; color: #000; font-size: 32px; font-weight: bold; text-align: center; padding: 8px; margin-bottom: 15px; border-radius: 6px; height: 50px; letter-spacing: 4px; }
+        .key-row { display: flex; justify-content: center; margin-bottom: 8px; }
+        .btn-key { width: 70px; height: 50px; font-size: 20px; font-weight: bold; margin: 0 4px; background: #e0e0e0; color: #000; border: none; border-radius: 6px; cursor: pointer; }
+        .btn-connect { background-color: #3498db; width: 100%; height: 55px; font-size: 18px; font-weight: bold; margin-top: 10px; border: none; border-radius: 6px; color: white; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>🍣 厨房 モニター 受信機</h1>
+        <div id="statusTag" style="background:#e74c3c; padding:4px 10px; border-radius:4px;">🔴 客席と未接続</div>
+    </header>
+
+    <div class="main-layout">
+        <div class="left-panel">
+            <div class="order-container" id="orderContainer">
+                <div class="no-orders">接続番号を入力すると注文の受信を開始します 🍵</div>
+            </div>
+        </div>
+        
+        <div class="right-panel">
+            <div style="font-size:14px; text-align:center; margin-bottom:10px; color:#f1c40f; font-weight:bold;">客席(WiiU)の「接続番号」を入力</div>
+            <div id="numDisplay" class="input-display"></div>
+            <div class="key-row">
+                <button class="btn-key" onclick="pressNum('1')">1</button>
+                <button class="btn-key" onclick="pressNum('2')">2</button>
+                <button class="btn-key" onclick="pressNum('3')">3</button>
+            </div>
+            <div class="key-row">
+                <button class="btn-key" onclick="pressNum('4')">4</button>
+                <button class="btn-key" onclick="pressNum('5')">5</button>
+                <button class="btn-key" onclick="pressNum('6')">6</button>
+            </div>
+            <div class="key-row">
+                <button class="btn-key" onclick="pressNum('7')">7</button>
+                <button class="btn-key" onclick="pressNum('8')">8</button>
+                <button class="btn-key" onclick="pressNum('9')">9</button>
+            </div>
+            <div class="key-row">
+                <button class="btn-key" style="background:#ff7675;" onclick="clearNum()">C</button>
+                <button class="btn-key" onclick="pressNum('0')">0</button>
+                <button class="btn-key" style="background:#aaa;" onclick="backspaceNum()">←</button>
+            </div>
+            <button class="btn-connect" onclick="connectToWiiU()">🔗 客席パネルに接続する</button>
+        </div>
+    </div>
+
+    <audio id="incomingSound" src="https://assets.mixkit.co/active_storage/sfx/2869/2869-84.wav" preload="auto"></audio>
+
+    <script src="https://unpkg.com/piesocket-js@2"></script>
+    <script>
+        var container = document.getElementById('orderContainer');
+        var inputString = "";
+        var channel;
+
+        function pressNum(num) { if (inputString.length < 4) { inputString += num; updateDisplay(); } }
+        function clearNum() { inputString = ""; updateDisplay(); }
+        function backspaceNum() { inputString = inputString.slice(0, -1); updateDisplay(); }
+        function updateDisplay() { document.getElementById("numDisplay").innerHTML = inputString; }
+
+        // 🌟 接続処理（Wii Uと同じ接続番号の部屋に入る）
+        function connectToWiiU() {
+            if (inputString.length !== 4) { alert("4桁の番号を入力してください"); return; }
+
+            var pieSocket = new PieSocket.default({
+                clusterId: "demo",
+                apiKey: "v3Y766gO6bS67VAtf9C8W3E9v3Y766gO",
+                notifySelf: false
+            });
+
+            channel = pieSocket.subscribe("chubo-sushi-" + inputString);
+
+            channel.on("open", function() {
+                document.getElementById("statusTag").innerHTML = "🟢 客席に接続中... (番号:" + inputString + ")";
+                document.getElementById("statusTag").style.background = "#27ae60";
+                container.innerHTML = '<div class="no-orders">注文待ちです 🍵</div>';
+                
+                // 客席側に「繋がったよ！」と合図を送る
+                setTimeout(function(){
+                    channel.post(JSON.stringify({ type: "connected" }));
+                }, 1000);
+            });
+
+            // Wii Uからの注文を受け取る
+            channel.on("message", function(msg) {
+                var data = JSON.parse(msg.data);
+                if (container.querySelector('.no-orders')) container.innerHTML = '';
+
+                document.getElementById('incomingSound').play().catch(function(){});
+
+                if (data.type === "order") {
+                    var counts = {};
+                    for (var i = 0; i < data.items.length; i++) { counts[data.items[i]] = (counts[data.items[i]] || 0) + 1; }
+                    var itemsHtml = "";
+                    for (var key in counts) { itemsHtml += '<div class="item-row"><span>' + key + '</span><span>' + counts[key] + '皿</span></div>'; }
+
+                    var ticketId = "t_" + new Date().getTime();
+                    var ticketHtml = 
+                        '<div class="ticket" id="' + ticketId + '">' +
+                            '<div class="ticket-header"><span>🔔 新着注文</span><span style="font-size:12px;color:#7f8c8d;">' + data.time + '</span></div>' +
+                            '<div class="item-list">' + itemsHtml + '</div>' +
+                            '<button class="btn-complete" onclick="completeTicket(\'' + ticketId + '\')">提供（客席へ通知）</button>' +
+                        '</div>';
+                    container.innerHTML += ticketHtml;
+                } else if (data.type === "call") {
+                    var callId = "c_" + new Date().getTime();
+                    var callHtml = 
+                        '<div class="ticket call-ticket" id="' + callId + '" onclick="this.remove(); checkEmpty();">' +
+                            '<div class="ticket-header"><span style="color:#d35400;font-weight:bold;">🛎️ 店員呼出</span><span>' + data.time + '</span></div>' +
+                            '<div style="padding:10px 0;text-align:center;color:#d35400;font-weight:bold;">客席が呼んでいます</div>' +
+                        '</div>';
+                    container.innerHTML += callHtml;
+                }
+            });
+        }
+
+        // 提供完了ボタン（客席に「できたよ！」と信号を送る）
+        function completeTicket(id) {
+            if (channel) {
+                channel.post(JSON.stringify({ type: "complete" }));
+            }
+            document.getElementById(id).remove();
+            checkEmpty();
+        }
+
+        function checkEmpty() {
+            if (container.children.length === 0) {
+                container.innerHTML = '<div class="no-orders">只今、注文はありません 🍵</div>';
+            }
+        }
+    </script>
+</body>
+</html>
